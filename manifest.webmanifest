@@ -1,0 +1,23 @@
+{
+  "name": "Tragezeit",
+  "short_name": "Tragezeit",
+  "description": "Tragezeit der Zahnschienen tracken",
+  "lang": "de-AT",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0B3B5B",
+  "theme_color": "#0B3B5B",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Schiene raus", "short_name": "Raus", "url": "./?a=raus", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "Schiene rein", "short_name": "Rein", "url": "./?a=rein", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] }
+  ]
+}
