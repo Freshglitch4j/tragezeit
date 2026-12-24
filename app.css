@@ -69,6 +69,7 @@ body.no-tabs .tabbar{display:none}
 .hero-total{font-size:44px;font-weight:var(--w-bold);letter-spacing:-1px;line-height:1.05}
 .hero-sub{font-size:var(--fs-sm);color:rgba(255,255,255,.85);margin-top:4px}
 .hero-sub b{font-weight:var(--w-semi)}
+button.hero-sub{display:block;text-align:left;padding:2px 0;text-decoration:underline dotted rgba(255,255,255,.5);text-underline-offset:4px}
 .flag{display:inline-block;margin-top:8px;font-size:var(--fs-xs);font-weight:var(--w-semi);background:rgba(255,255,255,.2);padding:4px 10px;border-radius:99px}
 .ring{position:relative;width:96px;height:96px;flex:none}
 .ring svg{width:96px;height:96px;transform:rotate(-90deg)}

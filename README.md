@@ -38,7 +38,7 @@ Pausen, die über Mitternacht gehen, werden auf beide Tage aufgeteilt.
 
 Beim ersten Start fragt die App nach der aktuellen Schiene, der Anzahl der
 Schienen, dem Wechselintervall, dem Tagesziel und optional dem nächsten
-Termin. Ein Link der Form `…/tragezeit/#setup=<base64url-JSON>` füllt
+Termin sowie danach, seit wann die Schiene ohne Pause drin ist. Ein Link der Form `…/tragezeit/#setup=<base64url-JSON>` füllt
 diese Felder vor. Persönliche Daten stehen nie im Code.
 
 ## Neue Version veröffentlichen

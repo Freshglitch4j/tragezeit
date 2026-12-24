@@ -1,6 +1,6 @@
 /* Tragezeit – Schienen-Tragezeit tracken. Alle Daten bleiben im localStorage dieses Geräts. */
 'use strict';
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.0.1';
 const KEY = 'tragezeit.v1';
 const MIN = 60000, HOUR = 3600000, DAY = 86400000;
 const $ = sel => document.querySelector(sel);
@@ -70,8 +70,7 @@ const aligners = () => S.aligners.slice().sort((a, b) => a.at - b.at);
 const current = () => { const a = aligners(); return a[a.length - 1] || null; };
 function sinceIn(now) {
   const ended = S.pauses.filter(p => p.e != null && p.e <= now).sort((a, b) => b.e - a.e)[0];
-  const cur = current();
-  const cands = [ended && ended.e, cur && cur.at, S.since].filter(x => x != null && x <= now);
+  const cands = [ended && ended.e, S.since].filter(x => x != null && x <= now);
   return cands.length ? Math.max(...cands) : null;
 }
 const wearClass = (d) => d.wear >= S.goalH * HOUR ? '' : d.wear >= (S.goalH - 1) * HOUR ? 'warn' : 'neg';
@@ -159,7 +158,7 @@ function heroHTML(now) {
   }
   const si = sinceIn(now);
   return '<section class="hero"><small>Schiene drin</small><div class="hero-row"><div><div class="hero-total" id="hv">' + (si ? hm(now - si) : '–') + '</div>' +
-    '<div class="hero-sub">' + (si ? 'Stunden am Stück, seit <b>' + clock(si) + '</b>' + (dayStart(si) !== dayStart(now) ? ' (' + dshort(si) + ')' : '') : '') + '</div></div>' + ring + '</div>' +
+    '<button class="hero-sub" id="sinceBtn">' + (si ? 'Stunden am Stück, seit <b>' + clock(si) + '</b>' + (dayStart(si) !== dayStart(now) ? ' (' + dshort(si) + ')' : '') : 'Seit wann drin?') + '</button></div>' + ring + '</div>' +
     '<button class="bigbtn" id="toggle">' + IC.out + 'Schiene raus</button></section>';
 }
 
@@ -216,6 +215,7 @@ function renderToday() {
     pauseRows(td, now) + '<button class="linkbtn" id="addPause">' + IC.plus + 'Pause nachtragen</button></section>' +
     alignerCardHTML(now);
   $('#toggle').onclick = () => toggle();
+  const sb = $('#sinceBtn'); if (sb) sb.onclick = sinceSheet;
   $('#addPause').onclick = () => pauseSheet(null, dayStart(now));
   document.querySelectorAll('[data-pause]').forEach(b => b.onclick = () => pauseSheet(+b.dataset.pause));
   const cb = $('#changeBtn'); if (cb) cb.onclick = changeSheet;
@@ -310,6 +310,29 @@ function pauseSheet(idx, ds) {
     };
     const del = el.querySelector('#pDel');
     if (del) del.onclick = () => { undoSnap = snapshot(); S.pauses.splice(idx, 1); save(); closeSheet(); render(); toast('Pause gelöscht.', true); };
+  });
+}
+
+/* ---------- Seit wann ist die Schiene drin? ---------- */
+function sinceSheet() {
+  const now = Date.now(), si = sinceIn(now) || now;
+  const lastEnd = Math.max(0, ...S.pauses.filter(p => p.e != null).map(p => p.e));
+  openSheet('<h3>Schiene drin seit</h3>' +
+    '<div class="row2"><label class="field"><span>Datum</span><input type="date" id="iDate" value="' + isoDate(si) + '" max="' + isoDate(now) + '"></label>' +
+    '<label class="field"><span>Uhrzeit</span><input type="time" id="iTime" value="' + clock(si) + '"></label></div>' +
+    '<p class="ferr" id="iErr" hidden></p><div class="sheet-actions"><button class="btn block" id="iSave">Speichern</button></div>',
+  el => {
+    const err = m => { const e = el.querySelector('#iErr'); e.textContent = m; e.hidden = false; };
+    el.querySelector('#iSave').onclick = () => {
+      const t = parseDT(el.querySelector('#iDate').value, el.querySelector('#iTime').value);
+      if (t == null) return err('Bitte Datum und Uhrzeit angeben.');
+      if (t > now + MIN) return err('Die Zeit liegt in der Zukunft.');
+      if (t < lastEnd) return err('Nach dieser Zeit ist schon eine Pause eingetragen. Ändere stattdessen diese Pause.');
+      if (t > si) return err('Für eine spätere Zeit bitte eine Pause nachtragen.');
+      undoSnap = snapshot();
+      S.since = t;
+      save(); closeSheet(); render(); toast('Gespeichert.', true);
+    };
   });
 }
 
@@ -444,6 +467,8 @@ function renderSetup() {
     '<label class="field"><span>Uhrzeit</span><input type="time" id="uTime" value="' + clock(at) + '"></label></div>' +
     '<div class="row2"><label class="field"><span>Wechsel alle (Tage)</span><input type="number" inputmode="numeric" id="uInt" min="1" value="' + (pre.interval || 7) + '"></label>' +
     '<label class="field"><span>Tagesziel (Stunden)</span><input type="number" inputmode="decimal" id="uGoal" min="16" max="24" step="0.5" value="' + (pre.goalH || 22) + '"></label></div>' +
+    '<div class="row2"><label class="field"><span>Ohne Pause drin seit</span><input type="date" id="uInDate" value="' + isoDate(at) + '"></label>' +
+    '<label class="field"><span>Uhrzeit</span><input type="time" id="uInTime" value="' + clock(at) + '"></label></div>' +
     '<label class="field"><span>Nächster Termin (optional)</span><input type="date" id="uAppt" value="' + (pre.appt || '') + '"></label>' +
     '<p class="ferr" id="uErr" hidden></p><button class="btn block" id="uGo">Los geht’s</button></section>';
   $('#uGo').onclick = () => {
@@ -455,8 +480,10 @@ function renderSetup() {
     if (!(iv >= 1)) return err('Bitte das Wechselintervall angeben.');
     if (!(goal >= 16 && goal <= 24)) return err('Das Tagesziel sollte zwischen 16 und 24 Stunden liegen.');
     if (t == null || t > Date.now() + MIN) return err('Bitte ein gültiges Datum für die aktuelle Schiene angeben.');
+    const inSince = parseDT($('#uInDate').value, $('#uInTime').value);
+    if (inSince == null || inSince > Date.now() + MIN) return err('Bitte angeben, seit wann die Schiene ohne Pause drin ist.');
     S = defaults();
-    Object.assign(S, { goalH: goal, total: tot, interval: iv, appt: $('#uAppt').value || '', since: Date.now() });
+    Object.assign(S, { goalH: goal, total: tot, interval: iv, appt: $('#uAppt').value || '', since: inSince });
     const hist = Array.isArray(pre.hist) ? pre.hist.filter(h => Array.isArray(h) && h[0] < nr).map(h => ({ nr: +h[0], at: Date.parse(h[1]) })).filter(h => h.at < t) : [];
     S.aligners = hist.concat([{ nr, at: t }]);
     save(); history.replaceState(null, '', location.pathname); render(); toast('Eingerichtet.');
