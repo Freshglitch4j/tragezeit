@@ -1,6 +1,6 @@
 /* Tragezeit – Schienen-Tragezeit tracken. Alle Daten bleiben im localStorage dieses Geräts. */
 'use strict';
-const APP_VERSION = '1.0.1';
+const APP_VERSION = '1.0.2';
 const KEY = 'tragezeit.v1';
 const MIN = 60000, HOUR = 3600000, DAY = 86400000;
 const $ = sel => document.querySelector(sel);
@@ -55,9 +55,10 @@ function outIn(a, b, now, mg) {
 }
 function dayStats(ds, now, mg) {
   const de = nextDay(ds), len = de - ds;
-  const out = outIn(ds, de, now, mg);
   const started = S.since != null && S.since > ds;
-  return { ds, de, len, out, wear: len - out, done: now >= de, partial: started, budget: len - S.goalH * HOUR,
+  const from = started ? S.since : ds;
+  const out = outIn(from, de, now, mg);
+  return { ds, de, len, out, wear: de - from - out, done: now >= de, partial: started, budget: len - S.goalH * HOUR,
     pauses: S.pauses.filter(p => p.s < de && (p.e == null ? now : p.e) > ds).sort((a, b) => a.s - b.s) };
 }
 function trackedDays(now) {
@@ -296,7 +297,13 @@ function pauseSheet(idx, ds) {
       const date = el.querySelector('#pDate').value, from = el.querySelector('#pFrom').value, to = el.querySelector('#pTo').value;
       const s = parseDT(date, from); if (s == null) return err('Bitte Datum und „Raus um“ ausfüllen.');
       let e = null;
-      if (to) { e = parseDT(date, to); if (e <= s) e += DAY; }
+      if (to) {
+        e = parseDT(date, to);
+        if (e <= s) {
+          if (s - e < 12 * HOUR) return err('„Rein um“ liegt vor „Raus um“. Bitte die beiden Zeiten prüfen.');
+          e += DAY; // Pause über Mitternacht
+        }
+      }
       else if (!running && p) return err('Bitte „Rein um“ ausfüllen.');
       else if (!p) return err('Bitte „Rein um“ ausfüllen.');
       const now = Date.now() + MIN;
