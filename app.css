@@ -166,11 +166,28 @@ button.hero-sub{display:block;text-align:left;padding:2px 0;text-decoration:unde
 
 /* ---------- Formulare ---------- */
 .field{display:block;margin-bottom:12px}
-.field span{display:block;font-size:var(--fs-xs);font-weight:var(--w-semi);color:var(--ink-2);margin-bottom:6px}
+.field > span{display:block;font-size:var(--fs-xs);font-weight:var(--w-semi);color:var(--ink-2);margin-bottom:6px}
 .field input{width:100%;height:48px;border:0;border-radius:var(--r-md);background:var(--field);box-shadow:inset 0 0 0 1px var(--line);padding:0 14px;font-size:var(--fs-md);outline:none}
 .field input:focus{box-shadow:inset 0 0 0 2px var(--accent)}
 .row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .ferr{font-size:var(--fs-sm);font-weight:var(--w-semi);color:var(--neg);margin:-4px 0 10px}
+
+/* ---------- Zeitfeld & Chips ---------- */
+.tf{display:grid;grid-template-columns:52px minmax(0,1fr) 52px;gap:6px}
+.tf input{width:100%;height:52px;border:0;border-radius:var(--r-md);background:var(--bg);text-align:center;font-size:24px;font-weight:var(--w-semi);letter-spacing:.5px;outline:none}
+.tf input:focus{box-shadow:inset 0 0 0 2px var(--accent)}
+.tf input::placeholder{font-size:var(--fs-md);font-weight:var(--w-med);color:var(--ink-3);letter-spacing:0}
+.tfb{height:52px;border-radius:var(--r-md);background:var(--seg);font-size:var(--fs-md);font-weight:var(--w-semi)}
+.tfb:active{background:var(--knob)}
+.row2 .tf{grid-template-columns:40px minmax(0,1fr) 40px;gap:4px}
+.row2 .tf input{font-size:var(--fs-lg)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{position:relative;height:38px;padding:0 14px;border-radius:99px;background:var(--seg);font-size:var(--fs-sm);font-weight:var(--w-med);display:inline-flex;align-items:center;color:var(--ink)}
+.chip.on{background:var(--accent-soft);color:var(--accent);font-weight:var(--w-semi);box-shadow:inset 0 0 0 1.5px var(--accent)}
+.chip:active{filter:brightness(.95)}
+.datechip input{position:absolute;inset:0;opacity:0;width:100%;height:100%}
+.psum{font-size:var(--fs-md);font-weight:var(--w-semi);color:var(--ink);background:var(--bg);border-radius:var(--r-md);padding:12px 14px;margin:4px 0 6px}
+.psum.bad{color:var(--neg)}
 
 /* ---------- Bottom-Sheet & Toast ---------- */
 .backdrop{position:fixed;inset:0;background:rgba(15,23,42,.4);z-index:40;animation:fade .15s}

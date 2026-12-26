@@ -1,6 +1,6 @@
 /* Tragezeit – Schienen-Tragezeit tracken. Alle Daten bleiben im localStorage dieses Geräts. */
 'use strict';
-const APP_VERSION = '1.0.2';
+const APP_VERSION = '1.0.3';
 const KEY = 'tragezeit.v1';
 const MIN = 60000, HOUR = 3600000, DAY = 86400000;
 const $ = sel => document.querySelector(sel);
@@ -279,44 +279,113 @@ function daySheet(ds) {
   });
 }
 
+/* ---------- Zeitfeld ohne Android-Uhrdialog ---------- */
+function timeField(id, val, placeholder) {
+  return '<div class="tf"><button type="button" class="tfb" data-tf="' + id + '" data-d="-5" aria-label="5 Minuten früher">−5</button>' +
+    '<input type="text" inputmode="numeric" autocomplete="off" maxlength="5" id="' + id + '" value="' + (val || '') + '" placeholder="' + (placeholder || 'hh:mm') + '">' +
+    '<button type="button" class="tfb" data-tf="' + id + '" data-d="5" aria-label="5 Minuten später">+5</button></div>';
+}
+function normTime(v) {
+  const d = String(v || '').replace(/\D/g, '').slice(0, 4);
+  if (!d) return '';
+  const h = d.length <= 2 ? +d : +d.slice(0, -2), m = d.length <= 2 ? 0 : +d.slice(-2);
+  return h > 23 || m > 59 ? null : pad(h) + ':' + pad(m);
+}
+const readTime = inp => normTime(inp.value);
+function setTime(inp, mins) { const t = ((mins % 1440) + 1440) % 1440; inp.value = pad(Math.floor(t / 60)) + ':' + pad(t % 60); }
+const toMins = hhmm => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
+function bindTimeFields(el, onChange) {
+  const changed = () => { if (onChange) onChange(); };
+  el.querySelectorAll('.tf input').forEach(inp => {
+    // Beim ersten Tippen nach dem Antippen wird die alte Zeit ersetzt
+    inp.addEventListener('focus', () => { inp.dataset.fresh = '1'; setTimeout(() => inp.select(), 0); });
+    inp.addEventListener('beforeinput', e => {
+      if (inp.dataset.fresh === '1' && e.inputType && e.inputType.startsWith('insert')) inp.value = '';
+      inp.dataset.fresh = '0';
+    });
+    inp.addEventListener('input', () => {
+      const d = inp.value.replace(/\D/g, '').slice(-4);
+      inp.value = d.length >= 3 ? d.slice(0, -2) + ':' + d.slice(-2) : d;
+      changed();
+    });
+    inp.addEventListener('blur', () => { const n = normTime(inp.value); if (n) inp.value = n; changed(); });
+  });
+  el.querySelectorAll('.tfb').forEach(b => b.onclick = () => {
+    const inp = el.querySelector('#' + b.dataset.tf), n = normTime(inp.value) || clock(Date.now());
+    const t = toMins(n), d = +b.dataset.d;
+    setTime(inp, d > 0 ? Math.floor(t / 5) * 5 + 5 : Math.ceil(t / 5) * 5 - 5);
+    changed();
+  });
+}
+
 /* ---------- Pause bearbeiten / nachtragen ---------- */
 function pauseSheet(idx, ds) {
-  const p = idx == null ? null : S.pauses[idx];
-  const base = p ? p.s : (dayStart(Date.now()) === ds ? Date.now() - 30 * MIN : ds + 12 * HOUR);
+  const now = Date.now(), p = idx == null ? null : S.pauses[idx];
   const running = p && p.e == null;
+  const base = p ? p.s : (dayStart(now) === ds ? now - 30 * MIN : ds + 12 * HOUR);
+  let selDay = dayStart(base);
+  const endVal = p && p.e != null ? clock(p.e) : running ? '' : clock(Math.min(now, base + 30 * MIN));
+  const today = dayStart(now), yday = dayStart(today - HOUR);
+  const dayChips = () => {
+    const list = [[today, 'Heute'], [yday, 'Gestern']];
+    if (selDay !== today && selDay !== yday) list.push([selDay, dshort(selDay)]);
+    return list.map(([d, l]) => '<button type="button" class="chip' + (d === selDay ? ' on' : '') + '" data-pday="' + d + '">' + l + '</button>').join('') +
+      '<span class="chip datechip">Anderer Tag<input type="date" id="pDate" max="' + isoDate(now) + '" value="' + isoDate(selDay) + '" aria-label="Anderer Tag"></span>';
+  };
   openSheet('<h3>' + (p ? 'Pause bearbeiten' : 'Pause nachtragen') + '</h3>' +
-    '<label class="field"><span>Datum</span><input type="date" id="pDate" value="' + isoDate(base) + '" max="' + isoDate(Date.now()) + '"></label>' +
-    '<div class="row2"><label class="field"><span>Raus um</span><input type="time" id="pFrom" value="' + clock(base) + '"></label>' +
-    '<label class="field"><span>Rein um</span><input type="time" id="pTo" value="' + (p && p.e != null ? clock(p.e) : running ? '' : clock(Math.min(Date.now(), base + 30 * MIN))) + '"></label></div>' +
-    (running ? '<p class="txt">Leer lassen, solange die Schiene noch draußen ist.</p>' : '') +
-    '<p class="ferr" id="pErr" hidden></p><div class="sheet-actions"><button class="btn block" id="pSave">Speichern</button>' +
+    '<div class="field"><span>Tag</span><div class="chips" id="pDays">' + dayChips() + '</div></div>' +
+    '<div class="field"><span>Raus um</span>' + timeField('pFrom', clock(base)) + '</div>' +
+    '<div class="field"><span>Rein um</span>' + timeField('pTo', endVal, running ? 'läuft noch' : 'hh:mm') + '</div>' +
+    '<div class="field"><span>Oder Dauer wählen</span><div class="chips">' + [5, 10, 15, 20, 30, 45, 60].map(m => '<button type="button" class="chip" data-dur="' + m + '">' + m + ' min</button>').join('') + '</div></div>' +
+    '<p class="psum" id="pSum"></p>' +
+    '<div class="sheet-actions"><button class="btn block" id="pSave">Speichern</button>' +
     (p ? '<button class="btn danger block" id="pDel">Pause löschen</button>' : '') + '</div>',
   el => {
-    const err = m => { const e = el.querySelector('#pErr'); e.textContent = m; e.hidden = false; };
-    el.querySelector('#pSave').onclick = () => {
-      const date = el.querySelector('#pDate').value, from = el.querySelector('#pFrom').value, to = el.querySelector('#pTo').value;
-      const s = parseDT(date, from); if (s == null) return err('Bitte Datum und „Raus um“ ausfüllen.');
+    const from = el.querySelector('#pFrom'), to = el.querySelector('#pTo'), sum = el.querySelector('#pSum');
+    const calc = () => {
+      const f = readTime(from), t = readTime(to);
+      if (!f) return { err: 'Bitte „Raus um“ eintragen.' };
+      const s = parseDT(isoDate(selDay), f);
       let e = null;
-      if (to) {
-        e = parseDT(date, to);
+      if (t) {
+        e = parseDT(isoDate(selDay), t);
         if (e <= s) {
-          if (s - e < 12 * HOUR) return err('„Rein um“ liegt vor „Raus um“. Bitte die beiden Zeiten prüfen.');
-          e += DAY; // Pause über Mitternacht
+          if (s - e < 12 * HOUR) return { err: '„Rein um“ liegt vor „Raus um“.' };
+          e += DAY;
         }
-      }
-      else if (!running && p) return err('Bitte „Rein um“ ausfüllen.');
-      else if (!p) return err('Bitte „Rein um“ ausfüllen.');
-      const now = Date.now() + MIN;
-      if (s > now || (e != null && e > now)) return err('Die Zeit liegt in der Zukunft.');
-      if (e == null && S.pauses.some(q => q !== p && q.e == null)) return err('Es läuft schon eine andere Pause.');
+      } else if (t === null) return { err: '„Rein um“ ist keine gültige Uhrzeit.' };
+      else if (!running) return { err: 'Bitte „Rein um“ eintragen.' };
+      const lim = Date.now() + MIN;
+      if (s > lim || (e != null && e > lim)) return { err: 'Die Zeit liegt in der Zukunft.' };
+      if (e == null && S.pauses.some(q => q !== p && q.e == null)) return { err: 'Es läuft schon eine andere Pause.' };
+      return { s, e };
+    };
+    const update = () => {
+      const r = calc();
+      sum.classList.toggle('bad', !!r.err);
+      sum.textContent = r.err ? r.err : dshort(r.s) + ' · ' + clock(r.s) + ' – ' + (r.e == null ? 'läuft' : clock(r.e)) + ' · ' + dur((r.e == null ? Date.now() : r.e) - r.s);
+    };
+    const bindDays = () => {
+      el.querySelectorAll('[data-pday]').forEach(b => b.onclick = () => { selDay = +b.dataset.pday; el.querySelector('#pDays').innerHTML = dayChips(); bindDays(); update(); });
+      el.querySelector('#pDate').onchange = ev => { const v = parseDT(ev.target.value, '12:00'); if (v != null) { selDay = dayStart(v); el.querySelector('#pDays').innerHTML = dayChips(); bindDays(); update(); } };
+    };
+    bindDays();
+    bindTimeFields(el, update);
+    el.querySelectorAll('[data-dur]').forEach(b => b.onclick = () => {
+      const f = readTime(from); if (!f) { from.focus(); return; }
+      setTime(to, toMins(f) + +b.dataset.dur); update();
+    });
+    update();
+    el.querySelector('#pSave').onclick = () => {
+      const r = calc(); if (r.err) { update(); return; }
       undoSnap = snapshot();
-      if (p) { p.s = s; p.e = e; } else S.pauses.push({ s, e });
+      if (p) { p.s = r.s; p.e = r.e; } else S.pauses.push({ s: r.s, e: r.e });
       S.pauses.sort((a, b) => a.s - b.s);
-      if (S.since != null && s < S.since) S.since = dayStart(s);
+      if (S.since != null && r.s < S.since) S.since = r.s;
       save(); closeSheet(); render(); toast(p ? 'Pause geändert.' : 'Pause nachgetragen.', true);
     };
     const del = el.querySelector('#pDel');
-    if (del) del.onclick = () => { undoSnap = snapshot(); S.pauses.splice(idx, 1); save(); closeSheet(); render(); toast('Pause gelöscht.', true); };
+    if (del) del.onclick = () => { undoSnap = snapshot(); S.pauses.splice(S.pauses.indexOf(p), 1); save(); closeSheet(); render(); toast('Pause gelöscht.', true); };
   });
 }
 
@@ -326,12 +395,13 @@ function sinceSheet() {
   const lastEnd = Math.max(0, ...S.pauses.filter(p => p.e != null).map(p => p.e));
   openSheet('<h3>Schiene drin seit</h3>' +
     '<div class="row2"><label class="field"><span>Datum</span><input type="date" id="iDate" value="' + isoDate(si) + '" max="' + isoDate(now) + '"></label>' +
-    '<label class="field"><span>Uhrzeit</span><input type="time" id="iTime" value="' + clock(si) + '"></label></div>' +
+    '<div class="field"><span>Uhrzeit</span>' + timeField('iTime', clock(si)) + '</div></div>' +
     '<p class="ferr" id="iErr" hidden></p><div class="sheet-actions"><button class="btn block" id="iSave">Speichern</button></div>',
   el => {
+    bindTimeFields(el);
     const err = m => { const e = el.querySelector('#iErr'); e.textContent = m; e.hidden = false; };
     el.querySelector('#iSave').onclick = () => {
-      const t = parseDT(el.querySelector('#iDate').value, el.querySelector('#iTime').value);
+      const t = parseDT(el.querySelector('#iDate').value, readTime(el.querySelector('#iTime')));
       if (t == null) return err('Bitte Datum und Uhrzeit angeben.');
       if (t > now + MIN) return err('Die Zeit liegt in der Zukunft.');
       if (t < lastEnd) return err('Nach dieser Zeit ist schon eine Pause eingetragen. Ändere stattdessen diese Pause.');
@@ -354,14 +424,15 @@ function changeSheet(editCurrent) {
     '<div class="row2"><label class="field"><span>Schiene Nr.</span><input type="number" inputmode="numeric" id="cNr" min="1" max="99" value="' + nr + '"></label>' +
     '<label class="field"><span>Schienen in der Serie</span><input type="number" inputmode="numeric" id="cTot" min="1" max="99" value="' + S.total + '"></label></div>' +
     '<div class="row2"><label class="field"><span>Eingesetzt am</span><input type="date" id="cDate" value="' + isoDate(t) + '"></label>' +
-    '<label class="field"><span>Uhrzeit</span><input type="time" id="cTime" value="' + clock(t) + '"></label></div>' +
+    '<div class="field"><span>Uhrzeit</span>' + timeField('cTime', clock(t)) + '</div></div>' +
     '<p class="ferr" id="cErr" hidden></p><div class="sheet-actions"><button class="btn block" id="cSave">Speichern</button>' +
     (edit && S.aligners.length > 1 ? '<button class="btn danger block" id="cDel">Letzten Wechsel löschen</button>' : '') + '</div>',
   el => {
+    bindTimeFields(el);
     const err = m => { const e = el.querySelector('#cErr'); e.textContent = m; e.hidden = false; };
     el.querySelector('#cSave').onclick = () => {
       const n = parseInt(el.querySelector('#cNr').value, 10), tot = parseInt(el.querySelector('#cTot').value, 10);
-      const at = parseDT(el.querySelector('#cDate').value, el.querySelector('#cTime').value);
+      const at = parseDT(el.querySelector('#cDate').value, readTime(el.querySelector('#cTime')));
       if (!(n >= 1) || !(tot >= 1)) return err('Bitte Nummer und Anzahl angeben.');
       if (n > tot) return err('Die Nummer ist größer als die Anzahl der Schienen.');
       if (at == null) return err('Bitte Datum und Uhrzeit angeben.');
@@ -471,23 +542,24 @@ function renderSetup() {
     '<div class="row2"><label class="field"><span>Aktuelle Schiene Nr.</span><input type="number" inputmode="numeric" id="uNr" min="1" value="' + (cur.nr || 1) + '"></label>' +
     '<label class="field"><span>Schienen in der Serie</span><input type="number" inputmode="numeric" id="uTot" min="1" value="' + (pre.total || 14) + '"></label></div>' +
     '<div class="row2"><label class="field"><span>Eingesetzt am</span><input type="date" id="uDate" value="' + isoDate(at) + '"></label>' +
-    '<label class="field"><span>Uhrzeit</span><input type="time" id="uTime" value="' + clock(at) + '"></label></div>' +
+    '<div class="field"><span>Uhrzeit</span>' + timeField('uTime', clock(at)) + '</div></div>' +
     '<div class="row2"><label class="field"><span>Wechsel alle (Tage)</span><input type="number" inputmode="numeric" id="uInt" min="1" value="' + (pre.interval || 7) + '"></label>' +
     '<label class="field"><span>Tagesziel (Stunden)</span><input type="number" inputmode="decimal" id="uGoal" min="16" max="24" step="0.5" value="' + (pre.goalH || 22) + '"></label></div>' +
     '<div class="row2"><label class="field"><span>Ohne Pause drin seit</span><input type="date" id="uInDate" value="' + isoDate(at) + '"></label>' +
-    '<label class="field"><span>Uhrzeit</span><input type="time" id="uInTime" value="' + clock(at) + '"></label></div>' +
+    '<div class="field"><span>Uhrzeit</span>' + timeField('uInTime', clock(at)) + '</div></div>' +
     '<label class="field"><span>Nächster Termin (optional)</span><input type="date" id="uAppt" value="' + (pre.appt || '') + '"></label>' +
     '<p class="ferr" id="uErr" hidden></p><button class="btn block" id="uGo">Los geht’s</button></section>';
+  bindTimeFields($('#view'));
   $('#uGo').onclick = () => {
     const err = m => { const e = $('#uErr'); e.textContent = m; e.hidden = false; };
     const nr = parseInt($('#uNr').value, 10), tot = parseInt($('#uTot').value, 10), iv = parseInt($('#uInt').value, 10);
     const goal = Math.round(parseFloat(String($('#uGoal').value).replace(',', '.')) * 2) / 2;
-    const t = parseDT($('#uDate').value, $('#uTime').value);
+    const t = parseDT($('#uDate').value, readTime($('#uTime')));
     if (!(nr >= 1 && tot >= nr)) return err('Bitte Schienennummer und Anzahl prüfen.');
     if (!(iv >= 1)) return err('Bitte das Wechselintervall angeben.');
     if (!(goal >= 16 && goal <= 24)) return err('Das Tagesziel sollte zwischen 16 und 24 Stunden liegen.');
     if (t == null || t > Date.now() + MIN) return err('Bitte ein gültiges Datum für die aktuelle Schiene angeben.');
-    const inSince = parseDT($('#uInDate').value, $('#uInTime').value);
+    const inSince = parseDT($('#uInDate').value, readTime($('#uInTime')));
     if (inSince == null || inSince > Date.now() + MIN) return err('Bitte angeben, seit wann die Schiene ohne Pause drin ist.');
     S = defaults();
     Object.assign(S, { goalH: goal, total: tot, interval: iv, appt: $('#uAppt').value || '', since: inSince });

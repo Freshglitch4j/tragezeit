@@ -1,6 +1,6 @@
 /* Service Worker – macht die App offline nutzbar.
    Bei jeder neuen App-Version CACHE hochzählen (und APP_VERSION in app.js). */
-const CACHE = 'tragezeit-1.0.2';
+const CACHE = 'tragezeit-1.0.3';
 const FILES = ['./', './index.html', './boot.js', './app.css', './app.js', './inter.woff2', './manifest.webmanifest',
   './icon-192.png', './icon-512.png', './icon-maskable-192.png', './icon-maskable-512.png', './icon-180.png'];
 
